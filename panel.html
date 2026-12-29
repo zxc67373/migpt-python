@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MiGPT 面板</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:ui-monospace,'Cascadia Code','SF Mono',monospace;background:#0f0f1a;color:#c8d6e5;padding:20px;font-size:13px}
+h1{font-size:16px;color:#54a0ff;margin-bottom:16px;border-bottom:1px solid #1e2a3a;padding-bottom:10px}
+h2{font-size:14px;color:#8395a7;margin:16px 0 8px}
+.status-bar{display:flex;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+.status-item{background:#161b2b;padding:8px 14px;border-radius:6px;border:1px solid #1e2a3a}
+.status-label{color:#8395a7;font-size:11px}
+.status-value{color:#54a0ff;font-size:14px;font-weight:bold}
+#sessionBanner{display:none;background:#3d0a0a;border:1px solid #7f1d1d;color:#f87171;padding:10px 14px;border-radius:6px;margin-bottom:16px;font-weight:bold;line-height:1.6}
+#sessionBanner small{display:block;font-weight:normal;color:#fca5a5;margin-top:4px}
+table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #1e2a3a;vertical-align:top}
+th{color:#8395a7;font-weight:normal;font-size:11px;text-transform:uppercase;letter-spacing:0.5px}
+tr:hover td{background:#161b2b}
+.badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;font-weight:bold}
+.badge-ok{background:#0a3d2a;color:#4ade80}
+.badge-error{background:#3d0a0a;color:#f87171}
+.badge-skipped{background:#1e2a3a;color:#8395a7}
+.badge-calling{background:#1a2a3d;color:#60a5fa}
+.badge-type{background:#1a2a3d;color:#60a5fa}
+.row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.row input{flex:1;min-width:180px;padding:8px 12px;background:#161b2b;border:1px solid #1e2a3a;border-radius:6px;color:#c8d6e5;font-size:13px;font-family:inherit;outline:none}
+.row input:focus{border-color:#54a0ff}
+.row button{padding:8px 18px;background:#54a0ff;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-family:inherit;font-weight:bold;white-space:nowrap}
+.row button:hover{background:#3b82d6}
+.row button.green{background:#22c55e}.row button.green:hover{background:#16a34a}
+.row button.gray{background:#334155}.row button.gray:hover{background:#475569}
+.row button.red{background:#ef4444}.row button.red:hover{background:#dc2626}
+.msg-cell{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.time-cell{font-size:11px;color:#8395a7;white-space:nowrap}
+.card{background:#161b2b;border:1px solid #1e2a3a;border-radius:6px;padding:10px 12px;margin-bottom:10px}
+.card .head{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}
+.card .text{color:#e2e8f0;margin-bottom:4px}
+.card .desc{color:#94a3b8;font-size:12px;margin-bottom:6px}
+.card .raw{color:#475569;font-size:11px;word-break:break-all;margin-bottom:8px}
+.card .actions{display:flex;gap:8px}
+.card button{padding:4px 12px;font-size:12px}
+.empty{color:#3d4a5a;text-align:center;padding:12px}
+.note{color:#3d4a5a;font-size:11px;margin-top:12px}
+.hint{color:#64748b;font-size:11px}
+</style>
+</head>
+<body>
+
+<h1>MiGPT 面板</h1>
+
+<div id="sessionBanner">⚠️ 小米会话已失效<small id="sessionBannerDetail">检测中...</small></div>
+
+<div class="status-bar">
+  <div class="status-item"><div class="status-label">小米会话</div><div class="status-value" id="sessionOk">检测中</div></div>
+  <div class="status-item"><div class="status-label">消息总数</div><div class="status-value" id="msgCount">-</div></div>
+  <div class="status-item"><div class="status-label">TTS 成功</div><div class="status-value" id="ttsOk">-</div></div>
+  <div class="status-item"><div class="status-label">TTS 失败</div><div class="status-value" id="ttsErr">-</div></div>
+</div>
+
+<h2>passToken（过期后在此粘贴新的，立即生效）</h2>
+<div class="row">
+  <input id="tokenInput" placeholder="V1:..." autocomplete="off">
+  <button onclick="updateToken(this)">更新 passToken</button>
+</div>
+
+<h2>管理员令牌（可选，设置了 MIGPT_ADMIN_TOKEN 时需填写）</h2>
+<div class="row">
+  <input id="adminInput" type="password" placeholder="X-Admin-Token（保存在本浏览器）" autocomplete="off">
+  <button class="gray" onclick="saveAdmin(this)">保存</button>
+</div>
+
+<h2>手动触发 TTS</h2>
+<div class="row">
+  <input id="ttsInput" placeholder="输入要播放的文字..." onkeydown="if(event.key==='Enter')doSay(this)">
+  <button onclick="doSay(this)">智能播放</button>
+  <button class="green" onclick="doSayMiot('play-text', this)">MIoT play-text</button>
+  <button class="gray" onclick="doSayMiot('directive', this)">MIoT directive</button>
+</div>
+
+<h2>对话记录</h2>
+<table>
+<thead><tr><th>#</th><th>用户消息</th><th>AI 回复</th><th>阶段状态</th><th>时间</th></tr></thead>
+<tbody id="historyBody"><tr><td colspan="5" class="empty">等待消息...</td></tr></tbody>
+</table>
+
+<h2>TTS 播放日志</h2>
+<table>
+<thead><tr><th>#</th><th>内容</th><th>方式</th><th>状态</th><th>时间</th></tr></thead>
+<tbody id="ttsBody"><tr><td colspan="5" class="empty">暂无记录</td></tr></tbody>
+</table>
+
+<p class="note">每 3 秒自动刷新</p>
+
+<script>
+
+function adminToken(){ return localStorage.getItem('migpt_admin_token') || ''; }
+function saveAdmin(btn){
+  localStorage.setItem('migpt_admin_token', document.getElementById('adminInput').value.trim());
+  btn.textContent = '已保存 ✓';
+  setTimeout(()=>{ btn.textContent='保存'; }, 1000);
+}
+document.addEventListener('DOMContentLoaded', ()=>{
+  document.getElementById('adminInput').value = adminToken();
+});
+
+function headers(json){
+  const h = {};
+  if (json) h['Content-Type'] = 'application/json';
+  const t = adminToken();
+  if (t) h['X-Admin-Token'] = t;
+  return h;
+}
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  const d = await r.json().catch(()=>({}));
+  if (r.status === 401) { alert('管理员令牌无效，请在页面上方填写'); throw new Error('401'); }
+  return d;
+}
+
+function esc(s){
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function fmt(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  return d.toLocaleString('zh-CN',{hour12:false});
+}
+function fmtMs(ms){
+  if (!ms) return '';
+  return new Date(ms).toLocaleString('zh-CN',{hour12:false});
+}
+
+async function updateToken(btn){
+  const input = document.getElementById('tokenInput');
+  const token = input.value.trim();
+  if (!token) return;
+  btn.disabled = true; btn.textContent = '验证中...';
+  try {
+    const d = await api('api/token', {method:'POST', headers:headers(true), body:JSON.stringify({passToken:token})});
+    if (d.ok) { input.value = ''; btn.textContent = '更新成功 ✓'; refresh(); }
+    else { alert('更新失败：' + (d.error || '未知错误')); btn.textContent = '更新 passToken'; }
+  } catch(e) { btn.textContent = '更新 passToken'; }
+  finally { btn.disabled = false; setTimeout(()=>{ btn.textContent = '更新 passToken'; }, 1500); }
+}
+
+async function doSay(btn){
+  const input = document.getElementById('ttsInput');
+  const text = input.value.trim();
+  if (!text) return;
+  btn.disabled = true; btn.textContent = '发送中...';
+  try {
+    const d = await api('api/say', {method:'POST', headers:headers(true), body:JSON.stringify({text})});
+    if (d.success) { input.value=''; btn.textContent='已发送 ✓'; }
+    else { btn.textContent='失败 ✗'; }
+  } catch(e) { btn.textContent='失败 ✗'; }
+  finally { btn.disabled = false; setTimeout(()=>{ btn.textContent='智能播放'; }, 1500); }
+}
+
+async function doSayMiot(method, btn){
+  const input = document.getElementById('ttsInput');
+  const text = input.value.trim();
+  if (!text) return;
+  btn.disabled = true;
+  try {
+    const d = await api('api/say-miot', {method:'POST', headers:headers(true), body:JSON.stringify({text, method})});
+    alert('MIoT ' + method + '：' + (d.success ? '成功 ✓' : '失败 ✗'));
+  } catch(e) {}
+  finally { btn.disabled = false; }
+}
+
+async function refresh(){
+  try {
+    const d = await api('api/history');
+    render(d);
+  } catch(e) {}
+}
+
+function render(d){
+  const { history = [], stages = [], logMap = {}, session = {} } = d;
+
+  const ttsOk = stages.filter(s => s.stage === 'tts' && s.status === 'ok').length;
+  const ttsErr = stages.filter(s => s.stage === 'tts' && s.status === 'error').length;
+  document.getElementById('msgCount').textContent = history.length;
+  document.getElementById('ttsOk').textContent = ttsOk;
+  document.getElementById('ttsErr').textContent = ttsErr;
+
+  const banner = document.getElementById('sessionBanner');
+  const sessEl = document.getElementById('sessionOk');
+  if (session.ok === false) {
+    banner.style.display = 'block';
+    document.getElementById('sessionBannerDetail').textContent =
+      (session.error || '未知错误') + ' — 请在上方粘贴新的 passToken' +
+      (session.lastCheck ? '（检测于 ' + fmtMs(session.lastCheck) + '）' : '');
+    sessEl.textContent = '已过期 ✗'; sessEl.style.color = '#f87171';
+  } else if (session.ok === true) {
+    banner.style.display = 'none';
+    sessEl.textContent = '正常 ✓'; sessEl.style.color = '#4ade80';
+  } else {
+    sessEl.textContent = '检测中...'; sessEl.style.color = '#8395a7';
+  }
+
+  const tbody = document.getElementById('historyBody');
+  if (!history.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">等待消息...</td></tr>';
+  } else {
+    tbody.innerHTML = history.slice().reverse().map((msg, idx) => {
+      const msgStages = logMap[msg.id] || [];
+      const badges = {};
+      for (const s of msgStages) {
+        const cls = s.status === 'ok' ? 'badge-ok' : s.status === 'error' ? 'badge-error' : s.status === 'skipped' ? 'badge-skipped' : 'badge-calling';
+        const mark = s.status === 'ok' ? ' ✓' : s.status === 'error' ? ' ✗' : s.status === 'skipped' ? ' ⊘' : ' ⟳';
+        badges[s.stage] = `<span class="badge ${cls}">${s.stage}${mark}</span>`;
+      }
+      const aiCell = msg.aiText
+        ? esc(msg.aiText.slice(0, 80))
+        : msg.aiHandled ? '<span class="hint">处理中...</span>' : '<span class="badge badge-skipped">未触发 AI</span>';
+      return `<tr>
+        <td>${idx + 1}</td>
+        <td class="msg-cell" title="${esc(msg.text)}">${esc(msg.text)}</td>
+        <td class="msg-cell" title="${esc(msg.aiText || '')}">${aiCell}</td>
+        <td>${Object.values(badges).join(' ') || '<span class="hint">-</span>'}</td>
+        <td class="time-cell">${esc(fmt(msg.time))}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  const tbody2 = document.getElementById('ttsBody');
+  const ttsEntries = stages.filter(s => s.stage === 'tts').slice(-50).reverse();
+  if (!ttsEntries.length) {
+    tbody2.innerHTML = '<tr><td colspan="5" class="empty">暂无记录</td></tr>';
+  } else {
+    tbody2.innerHTML = ttsEntries.map(s => {
+      const det = s.detail || {};
+      const content = det.text || (det.method === 'mina_url' || det.method === 'dry_run' ? '(音频/调试)' : '');
+      const method = det.method || '-';
+      const extra = det.sentTotal ? ` ${det.sentOk}/${det.sentTotal}` : '';
+      return `<tr>
+        <td>${s.id}</td>
+        <td class="msg-cell" title="${esc(content)}">${esc(String(content).slice(0, 60))}</td>
+        <td><span class="hint">${esc(method)}${esc(extra)}</span></td>
+        <td><span class="badge ${s.status === 'ok' ? 'badge-ok' : 'badge-error'}">${s.status === 'ok' ? '成功' : '失败'}</span></td>
+        <td class="time-cell">${esc(fmtMs(s.time))}</td>
+      </tr>`;
+    }).join('');
+  }
+}
+
+setInterval(refresh, 3000);
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+[Unit]
+Description=MiGPT Python - 小爱音箱与大模型桥接服务
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/migpt-py
+ExecStart=/opt/migpt-py/.venv/bin/python run.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

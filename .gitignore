@@ -1,0 +1,12 @@
+# 密钥与运行时数据
+.env
+data/
+logs/
+.mi.token
+*.jsonl
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
